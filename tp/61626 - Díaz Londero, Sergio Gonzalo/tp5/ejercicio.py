@@ -129,5 +129,5 @@ for producto in sorted(df_año['producto'].unique()):
             st.pyplot(fig)
             plt.close()
             
-        # Línea separadora entre productos
+        # Línea separadora entre producto
         st.markdown("---")
