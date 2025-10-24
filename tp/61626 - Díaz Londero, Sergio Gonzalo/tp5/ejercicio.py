@@ -1,16 +1,12 @@
-import matplotlib.pyplot as plt
-import pandas as pd
 import streamlit as st
-import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
 
-# Configuración de la página
+# 1. Configuración de la Página
 st.set_page_config(
     page_title="Reporte de productos",
     layout="wide",
-    initial_sidebar_state="expanded",
-    menu_items={
-        'About': 'Aplicación de análisis de productos - Versión 2.0'
-    }
+    initial_sidebar_state="expanded"
 )
 
 # Configuración de la barra lateral
@@ -49,15 +45,19 @@ try:
     
     # Obtener años disponibles y ordenarlos
     años_disponibles = sorted(df['año'].unique().astype(int))
+    
+    # Selector de año
+    año_seleccionado = st.sidebar.selectbox(
+        "Seleccioná un año",
+        años_disponibles
+    )
 
-# Selector de año
-año_seleccionado = st.sidebar.selectbox(
-    "Seleccioná un año",
-    años_disponibles
-)
+    # Filtrar datos por año
+    df_año = df[df['año'] == año_seleccionado]
 
-# Filtrar datos por año
-df_año = df[df['año'] == año_seleccionado]
+except Exception as e:
+    st.error(f"Error al procesar el archivo: {str(e)}")
+    st.stop()
 
 # Validación - Si no hay datos para el año seleccionado
 if df_año.empty:
@@ -69,102 +69,65 @@ st.title("Informe de Productos 📈")
 st.caption("Métricas resumidas y evolución de precios/costos por año y mes.")
 
 # Procesar datos por producto
-productos_ordenados = sorted(df_año['producto'].unique())
-
-# Selector de producto (opcional)
-producto_seleccionado = st.sidebar.multiselect(
-    "Filtrar productos (opcional)",
-    productos_ordenados,
-    default=productos_ordenados
-)
-
-# Si no hay productos seleccionados, mostrar todos
-if not producto_seleccionado:
-    producto_seleccionado = productos_ordenados
-
-for producto in producto_seleccionado:
+for producto in sorted(df_año['producto'].unique()):
     # Filtrar datos del producto
     df_producto = df_año[df_año['producto'] == producto]
     
-    # Calcular métricas
-    ventas_totales = df_producto['cantidad'].sum()
-    precio_promedio = df_producto['ingreso'].sum() / df_producto['cantidad'].sum()
-    costo_promedio = df_producto['costo'].sum() / df_producto['cantidad'].sum()
-    margen = ((precio_promedio - costo_promedio) / precio_promedio) * 100
-    
-    # Crear contenedor con borde y estilo
+    # Crear contenedor con borde
     with st.container():
-        st.markdown(
-            f"""
-            <div style='padding: 1em; border-radius: 10px; background-color: rgba(240,240,240,0.2)'>
-                <h2 style='color: #FF4B4B;'>{producto}</h2>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        # Título del producto
+        st.markdown(f"## :red[{producto}]")
         
         # Crear columnas
         col1, col2 = st.columns([0.3, 0.7])
         
-        # Columna de métricas
+        # Columna de métricas (izquierda, 30%)
         with col1:
-            st.metric("Cantidad de ventas", f"{ventas_totales:,.0f}")
-            st.metric("Precio promedio", f"${precio_promedio:.2f}")
-            st.metric("Costo promedio", f"${costo_promedio:.2f}")
-            st.metric("Margen de ganancia", f"{margen:.1f}%",
-                     delta=f"{margen:.1f}%",
-                     delta_color="normal")
+            # Calcular métricas
+            cantidad_total = df_producto['cantidad'].sum()
+            precio_promedio = df_producto['ingreso'].sum() / df_producto['cantidad'].sum()
+            costo_promedio = df_producto['costo'].sum() / df_producto['cantidad'].sum()
+            
+            # Mostrar métricas
+            st.write(f"**Cantidad de ventas:** {cantidad_total:,.0f}")
+            st.write(f"**Precio promedio:** {precio_promedio:.2f}")
+            st.write(f"**Costo promedio:** {costo_promedio:.2f}")
         
         # Columna del gráfico
         with col2:
             # Preparar datos para el gráfico
             df_mensual = df_producto.groupby('mes').agg({
-                'cantidad': 'sum',
                 'ingreso': 'sum',
-                'costo': 'sum'
+                'costo': 'sum',
+                'cantidad': 'sum'
             }).reset_index()
             
-            # Asegurar que los meses estén ordenados correctamente
-            df_mensual['mes'] = pd.to_numeric(df_mensual['mes'])
-            df_mensual = df_mensual.sort_values('mes')
-            
+            # Calcular promedios mensuales
             df_mensual['precio_promedio'] = df_mensual['ingreso'] / df_mensual['cantidad']
             df_mensual['costo_promedio'] = df_mensual['costo'] / df_mensual['cantidad']
             
+            # Ordenar por mes
+            df_mensual = df_mensual.sort_values('mes')
+            
             # Crear gráfico
-            fig, ax = plt.subplots(figsize=(10, 4))
+            fig, ax = plt.subplots(figsize=(8, 3))
             
-            # Graficar líneas con estilo mejorado
+            # Líneas de precio y costo
             ax.plot(df_mensual['mes'], df_mensual['precio_promedio'], 
-                   color='#1f77b4', marker='o', label='Precio promedio',
-                   linewidth=2, markersize=8)
+                   color='#1f77b4', marker='o', label='Precio promedio')
             ax.plot(df_mensual['mes'], df_mensual['costo_promedio'], 
-                   color='#d62728', marker='o', label='Costo promedio',
-                   linewidth=2, markersize=8)
+                   color='#d62728', marker='o', label='Costo promedio')
             
-            # Añadir área sombreada para el margen
-            ax.fill_between(df_mensual['mes'],
-                          df_mensual['precio_promedio'],
-                          df_mensual['costo_promedio'],
-                          alpha=0.2, color='green')
-            
-            # Mejorar estilo del gráfico
-            ax.set_title('Evolución de precio y costo promedio', pad=20, size=14)
+            # Configuración del gráfico
+            ax.set_title("Evolución de precio y costo promedio")
             ax.grid(True, linestyle='--', alpha=0.3)
-            ax.legend(loc='upper right', bbox_to_anchor=(1.0, -0.1),
-                     ncol=2, frameon=False)
+            ax.legend(loc='best')
+            ax.set_xlabel("Mes")
+            ax.set_ylabel("Monto")
             
-            # Configurar ejes
-            ax.set_xlabel('Mes', labelpad=10)
-            ax.set_ylabel('Valor ($)', labelpad=10)
-            
-            # Ajustar márgenes
-            plt.tight_layout()
-            
-            # Mostrar gráfico en Streamlit con tema claro/oscuro
+            # Mostrar el gráfico
             st.pyplot(fig)
             plt.close()
             
-        
-        # Agregar línea divisoria entre productos
+        # Línea separadora entre productos
         st.markdown("---")
